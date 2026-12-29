@@ -232,22 +232,34 @@ def add_inference_metadata(inference_id, namespace, key=None, value=None):
                     node["metadata"][namespace][key] = value
 
 
+def _require_resource(resource_id):
+    """Resolve a resource ID before changing the document."""
+    matches = [r for r in sd["resources"] if r.get("id") == resource_id]
+    if not isinstance(resource_id, str) or not resource_id or not matches:
+        raise ValueError("Unknown resource ID: {}".format(resource_id))
+    if len(matches) != 1:
+        raise ValueError("Duplicate resource ID: {}".format(resource_id))
+    return matches[0]
+
+
 def add_source(atom_id, resource_id, text, offset, length):
     """
     Add a new source dict to the atom identified by the supplied
-    atom ID. The new source refers to the an existing resource that
+    atom ID. The new source refers to an existing resource that
     is identified by the supplied resource ID. The source identifies
     text string in the resource dict that it references as well as
     the offset & length of the text from the beginning of the resource
 
+    Raises ValueError if the atom or resource cannot be resolved.
     Returns: The new source dict
     """
+    atom = get_node(atom_id)
+    if atom is None or atom["type"] != "atom":
+        raise ValueError("Unknown atom ID: {}".format(atom_id))
+    _require_resource(resource_id)
     source = new_source(resource_id, text, offset)
-    for node in sd["nodes"]:
-        if "atom" == node["type"]:
-            if atom_id == node["id"]:
-                node["sources"].append(source)
-                return source
+    atom["sources"].append(source)
+    return source
 
 def append_notes(text):
     """
@@ -589,11 +601,15 @@ def delete_source(atom_id, resource_id):
 
 def delete_resource(resource_id):
     """
-    Remove the resource from the sadface document identified by the
-    supplied resource ID
-
+    Remove an unreferenced resource. Raise ValueError if sources still
+    refer to it, so the caller can unlink them explicitly with delete_source().
     """
-    resource = get_resource(resource_id)
+    resource = _require_resource(resource_id)
+    references = [node["id"] for node in sd["nodes"] if node["type"] == "atom"
+                  for source in node["sources"] if source["resource_id"] == resource_id]
+    if references:
+        raise ValueError("Resource {} has {} source(s) in atom(s): {}".format(
+            resource_id, len(references), ", ".join(sorted(set(references)))))
     sd["resources"].remove(resource)
 
 def delete_inference(inference_id):

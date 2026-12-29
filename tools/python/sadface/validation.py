@@ -188,6 +188,9 @@ def check_nodes_block(doc):
             problems.append("Nodes block is not a list")
         else:
             for node in doc.get("nodes"):
+                if not isinstance(node, dict):
+                    problems.append("Nodes contains a block that is not a dict/object:"+str(node))
+                    continue
                 if "id" not in node:
                     problems.append("Node doesn't contain an 'id' key")
                 else:
@@ -223,11 +226,6 @@ def check_nodes_block(doc):
                             if doc.get("metadata").get("core") is None:
                                 problems.append("No 'core' block in metadata")
 
-        for block in doc.get("nodes"):
-            if type(block) is not dict:
-                problems.append("Nodes contains a block that is not a dict/object:"+str(block))
-            
-
     return problems
  
 
@@ -243,6 +241,7 @@ def check_resources_block(doc):
     else:
         if type(doc.get("resources")) is not list:
             problems.append("Resources block is not a list")
+            return problems
 
         for block in doc.get("resources"):
             if type(block) is not dict:
@@ -250,6 +249,49 @@ def check_resources_block(doc):
 
     return problems
 
+
+
+def check_source_links(doc):
+    """Check each atom's resource references against this document only."""
+    problems = []
+    resources = doc.get("resources")
+    nodes = doc.get("nodes")
+    if not isinstance(resources, list) or not isinstance(nodes, list):
+        # The block checks report missing or malformed lists.
+        return problems
+
+    counts = {}
+    for i, resource in enumerate(resources):
+        if not isinstance(resource, dict):
+            continue
+        rid = resource.get("id")
+        if not isinstance(rid, str) or not rid:
+            problems.append("resources[{}].id must be a non-empty string".format(i))
+            continue
+        counts[rid] = counts.get(rid, 0) + 1
+        if counts[rid] > 1:
+            problems.append("resources[{}].id duplicates resource ID {}".format(i, rid))
+
+    for i, node in enumerate(nodes):
+        if not isinstance(node, dict) or node.get("type") != "atom":
+            continue
+        sources = node.get("sources")
+        if not isinstance(sources, list):
+            problems.append("nodes[{}].sources must be a list".format(i))
+            continue
+        for j, source in enumerate(sources):
+            path = "nodes[{}].sources[{}]".format(i, j)
+            if not isinstance(source, dict):
+                problems.append(path + " must be an object")
+                continue
+            rid = source.get("resource_id")
+            if not isinstance(rid, str) or not rid:
+                problems.append(path + ".resource_id must be a non-empty string")
+            elif rid not in counts:
+                problems.append(path + ".resource_id refers to missing resource " + rid)
+            elif counts[rid] > 1:
+                problems.append(path + ".resource_id refers to ambiguous resource " + rid)
+    return problems
 
 
 def verify(incoming=None, as_string=False):
@@ -290,6 +332,7 @@ def verify(incoming=None, as_string=False):
     problems += check_edges_block(doc)
     problems += check_nodes_block(doc)
     problems += check_resources_block(doc)
+    problems += check_source_links(doc)
     
 
     if len(problems) > 0 and as_string == False:
