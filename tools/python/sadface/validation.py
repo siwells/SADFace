@@ -146,30 +146,18 @@ def check_node_type_atom(atom):
         if type(text) is not str:
             problems.append("'text' in Atom Node is not a string")
 
-    if "sources" not in atom:
-        problems.append("No 'text' key in Atom Node")
-    else:
-        text = atom.get("text")
-        if type(text) is not str:
-            problems.append("'text' in Atom Node is not a string")
-    
     return problems
 
 def check_node_type_scheme(scheme):
-    """
-    Schemes are a specific type of node in a SADFace graph. They have an associated set of data that
-    is required for a Scheme to be considered well formed.
-
-    """
+    """Check the name shared by legacy schemes, inferences and conflicts."""
     problems = []
+    kind = scheme.get("type", "scheme")
 
-    if "name" not in atom:
-        problems.append("No 'name' key in Scheme Node")
-    else:
-        name = atom.get("name")
-        if type(name) is not str:
-            problems.append("'name' in Atom Node is not a string")
-    
+    if "name" not in scheme:
+        problems.append("No 'name' key in {} node".format(kind))
+    elif type(scheme["name"]) is not str:
+        problems.append("'name' in {} node is not a string".format(kind))
+
     return problems
 
 def check_nodes_block(doc):
@@ -205,13 +193,12 @@ def check_nodes_block(doc):
                     type_key = node.get("type")
                     if type(type_key) is not str:
                         problems.append("Node 'type' key is not a string")
-                    if type_key not in ["atom", "scheme"]:
-                        problems.append("Node 'type' not of supported SADFace node type")
-
-                    if type(type_key) == "atom":
+                    elif type_key == "atom":
                         problems += check_node_type_atom(node)
-                    elif type(type_key) == "scheme":
+                    elif type_key in ("scheme", "inference", "conflict"):
                         problems += check_node_type_scheme(node)
+                    else:
+                        problems.append("Node 'type' not of supported SADFace node type")
                         
                 metadata = node.get("metadata")
                 if metadata:
